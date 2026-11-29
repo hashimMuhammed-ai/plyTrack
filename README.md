@@ -1,96 +1,163 @@
-# PlytrackTmp
+# Plywood Expense & Sales Tracker (`plyTrack`)
 
-<a alt="Nx logo" href="https://nx.dev" target="_blank" rel="noreferrer"><img src="https://raw.githubusercontent.com/nrwl/nx/master/images/nx-logo.png" width="45"></a>
+A mobile app and backend API for a plywood company owner to record expenses, sales, and payments in plain English, with AI-assisted parsing, party ledger tracking, and P&L / PDF reporting.
 
-✨ Your new, shiny [Nx workspace](https://nx.dev) is ready ✨.
+## Monorepo Structure
 
-[Learn more about this workspace setup and its capabilities](https://nx.dev/getting-started/intro#learn-nx?utm_source=nx_project&amp;utm_medium=readme&amp;utm_campaign=nx_projects) or run `npx nx graph` to visually explore what was created. Now, let's get you up to speed!
+- `apps/api` — NestJS + Prisma + PostgreSQL backend API
+- `apps/mobile` — Expo React Native (TypeScript) mobile app
+- `libs/shared-types` — Shared TypeScript types, enums, and Zod schemas
 
-## Run tasks
+## Local Development
 
-To run tasks with Nx use:
+1. **Install dependencies:**
+   ```sh
+   npm install
+   ```
+
+2. **Configure environment variables:**
+   Copy `.env.example` to `.env` in the workspace root and fill in the values:
+   ```sh
+   cp .env.example .env
+   ```
+   Required variables:
+   - `DATABASE_URL` — PostgreSQL connection string (default local Docker: `postgresql://plywood:plywood@localhost:5433/plywood_tracker?schema=public`)
+   - `JWT_SECRET` — Long random secret for signing JWTs
+   - `GEMINI_API_KEY` — Google Gemini API key for natural-language entry parsing
+   - `OWNER_EMAIL` — Seeded owner login email
+   - `OWNER_PASSWORD` — Seeded owner login password
+
+3. **Start PostgreSQL and initialize the database:**
+   ```sh
+   docker compose up -d
+   npx prisma migrate deploy --schema=apps/api/prisma/schema.prisma
+   ```
+   To run migrations and seed the owner account and default categories from `apps/api`:
+   ```sh
+   cd apps/api
+   npx prisma migrate dev --config=prisma7.config.ts
+   npx prisma db seed --config=prisma7.config.ts
+   ```
+
+4. **Run the API and Mobile app:**
+   ```sh
+   npx nx serve api
+   npx nx start mobile
+   ```
+   The API listens on `http://localhost:3000/api` by default.
+
+---
+
+## Deploying the API
+
+The backend is a standard Node.js (NestJS) application backed by PostgreSQL.
+
+### 1. Provision PostgreSQL & Environment Variables
+
+Provision a managed PostgreSQL instance (e.g., Railway, Render, Supabase, RDS, or a VPS) and configure the following environment variables on your host:
+
+- `DATABASE_URL` — Production PostgreSQL connection string
+- `JWT_SECRET` — Strong random secret (do not reuse the example value)
+- `GEMINI_API_KEY` — Gemini API key
+- `OWNER_EMAIL` — Owner login email (used during initial seed)
+- `OWNER_PASSWORD` — Strong owner password (used during initial seed)
+- `PORT` — Optional; defaults to `3000` (most PaaS providers inject this automatically)
+
+### 2. Build the Production Bundle
+
+From the repository root:
 
 ```sh
-npx nx <target> <project-name>
+npx nx build api --configuration=production
+npx nx prune api
 ```
 
-For example:
+This outputs the compiled bundle and pruned `package.json` / lockfile to `dist/apps/api`.
+
+### 3. Run Database Migrations and Initial Seed
+
+Run Prisma migrations against the production database before starting the server:
 
 ```sh
-npx nx build myproject
+cd apps/api
+npx prisma generate --config=prisma7.config.ts
+npx prisma migrate deploy --config=prisma7.config.ts
 ```
 
-These targets are either [inferred automatically](https://nx.dev/concepts/inferred-tasks?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) or defined in the `project.json` or `package.json` files.
-
-[More about running tasks in the docs &raquo;](https://nx.dev/features/run-tasks?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-
-## Add new projects
-
-While you could add new projects to your workspace manually, you might want to leverage [Nx plugins](https://nx.dev/concepts/nx-plugins?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) and their [code generation](https://nx.dev/features/generate-code?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) feature.
-
-To install a new plugin you can use the `nx add` command. Here's an example of adding the React plugin:
-```sh
-npx nx add @nx/react
-```
-
-Use the plugin's generator to create new projects. For example, to create a new React app or library:
+For a fresh database, seed the owner user and the 11 default expense categories:
 
 ```sh
-# Generate an app
-npx nx g @nx/react:app demo
-
-# Generate a library
-npx nx g @nx/react:lib some-lib
+npx prisma db seed --config=prisma7.config.ts
 ```
 
-You can use `npx nx list` to get a list of installed plugins. Then, run `npx nx list <plugin-name>` to learn about more specific capabilities of a particular plugin. Alternatively, [install Nx Console](https://nx.dev/getting-started/editor-setup?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) to browse plugins and generators in your IDE.
+### 4. Start the Server
 
-[Learn more about Nx plugins &raquo;](https://nx.dev/concepts/nx-plugins?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) | [Browse the plugin registry &raquo;](https://nx.dev/plugin-registry?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-
-## Set up CI!
-
-### Step 1
-
-To connect to Nx Cloud, run the following command:
+From the workspace root (or inside `dist/apps/api` with production dependencies installed):
 
 ```sh
-npx nx connect
+node dist/apps/api/main.js
 ```
 
-Connecting to Nx Cloud ensures a [fast and scalable CI](https://nx.dev/ci/intro/why-nx-cloud?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) pipeline. It includes features such as:
+All routes are served under the `/api` global prefix (e.g. `https://your-api-domain.com/api/auth/login`). Place the service behind HTTPS (handled automatically by platforms like Vercel, Railway, Render, Fly.io, or a reverse proxy such as Nginx/Caddy) so mobile traffic and JWTs are encrypted in transit.
 
-- [Remote caching](https://nx.dev/ci/features/remote-cache?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [Task distribution across multiple machines](https://nx.dev/ci/features/distribute-task-execution?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [Automated e2e test splitting](https://nx.dev/ci/features/split-e2e-tasks?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [Task flakiness detection and rerunning](https://nx.dev/ci/features/flaky-tasks?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
+### Deploying to Vercel + Neon
 
-### Step 2
+The repository includes [vercel.json](vercel.json) and [api/index.js](api/index.js) so `apps/api` can run as a Vercel serverless function backed by Neon PostgreSQL:
 
-Use the following command to configure a CI workflow for your workspace:
+1. **Create a Neon database** and copy both connection strings:
+   - **Pooled** (`-pooler` hostname) — use as `DATABASE_URL` in Vercel environment variables.
+   - **Direct** (unpooled) — use locally when running Prisma migrations.
+2. **Run migrations & seed against Neon** (from `apps/api`, setting `DATABASE_URL` to your Neon **direct** URL):
+   ```sh
+   cd apps/api
+   npx prisma migrate deploy --config=prisma7.config.ts
+   npx prisma db seed --config=prisma7.config.ts
+   ```
+3. **Import the repo in Vercel** (leave Root Directory as repo root `.`):
+   - Set environment variables: `DATABASE_URL` (Neon **pooled** URL), `JWT_SECRET`, `GEMINI_API_KEY`, `OWNER_EMAIL`, `OWNER_PASSWORD`.
+   - Vercel uses `vercel.json` to run `prisma generate`, build `dist/apps/api`, and route `/api/(.*)` to `api/index.js`.
+
+---
+
+## Building the Android APK
+
+The mobile app is configured with Expo and EAS Build (`apps/mobile/eas.json`). The `preview` profile is already configured to output a standalone `.apk` (`"buildType": "apk"`).
+
+### 1. Prerequisites
+
+- An [Expo](https://expo.dev) account
+- EAS CLI installed globally:
+  ```sh
+  npm install -g eas-cli
+  eas login
+  ```
+- In `apps/mobile/app.json`, ensure `expo.android.package` is set to a unique reverse-domain identifier (e.g. `"com.yourcompany.plytrack"`).
+
+### 2. Point the App to Your Deployed API
+
+The mobile app reads `EXPO_PUBLIC_API_URL` in `apps/mobile/src/config/env.ts` (if unset, Android defaults to `http://10.0.2.2:3000/api`, which only works on the Android emulator).
+
+Set `EXPO_PUBLIC_API_URL` to your deployed API's base URL (including `/api`), either in your EAS environment / `apps/mobile/eas.json` `preview.env`, or via EAS Secrets:
 
 ```sh
-npx nx g ci-workflow
+eas env:create --name EXPO_PUBLIC_API_URL --value https://your-api-domain.com/api --environment preview
 ```
 
-[Learn more about Nx on CI](https://nx.dev/ci/intro/ci-with-nx#ready-get-started-with-your-provider?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
+### 3. Build the APK with EAS
 
-## Install Nx Console
+Run the build from `apps/mobile`:
 
-Nx Console is an editor extension that enriches your developer experience. It lets you run tasks, generate code, and improves code autocompletion in your IDE. It is available for VSCode and IntelliJ.
+```sh
+cd apps/mobile
+eas build -p android --profile preview
+```
 
-[Install Nx Console &raquo;](https://nx.dev/getting-started/editor-setup?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
+If this is your first Android build for the project, EAS will prompt to generate an Android Keystore and link the project. Once the build finishes, EAS prints a download URL and QR code for the `.apk`.
 
-## Useful links
+> **Local build alternative:** If you have the Android SDK and JDK installed locally, you can also run `eas build -p android --profile preview --local` from `apps/mobile` to produce the `.apk` on your machine without waiting in the cloud queue.
 
-Learn more:
+### 4. Install on an Android Device
 
-- [Learn more about this workspace setup](https://nx.dev/getting-started/intro#learn-nx?utm_source=nx_project&amp;utm_medium=readme&amp;utm_campaign=nx_projects)
-- [Learn about Nx on CI](https://nx.dev/ci/intro/ci-with-nx?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [Releasing Packages with Nx release](https://nx.dev/features/manage-releases?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [What are Nx plugins?](https://nx.dev/concepts/nx-plugins?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-
-And join the Nx community:
-- [Discord](https://go.nx.dev/community)
-- [Follow us on X](https://twitter.com/nxdevtools) or [LinkedIn](https://www.linkedin.com/company/nrwl)
-- [Our Youtube channel](https://www.youtube.com/@nxdevtools)
-- [Our blog](https://nx.dev/blog?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
+1. Download the `.apk` from the EAS build link onto the Android phone.
+2. Open the downloaded file and allow installation from unknown sources if prompted.
+3. Launch the app and sign in with `OWNER_EMAIL` and `OWNER_PASSWORD`.

@@ -1,0 +1,83 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum TransactionType {
+  EXPENSE
+  SALE
+  PAYMENT_RECEIVED
+  PAYMENT_MADE
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Category {
+  id           String        @id @default(cuid())
+  name         String        @unique
+  isActive     Boolean       @default(true)
+  transactions Transaction[]
+}
+
+model Customer {
+  id           String        @id @default(cuid())
+  name         String        @unique
+  phone        String?
+  createdAt    DateTime      @default(now())
+  transactions Transaction[]
+}
+
+model Supplier {
+  id           String        @id @default(cuid())
+  name         String        @unique
+  phone        String?
+  createdAt    DateTime      @default(now())
+  transactions Transaction[]
+}
+
+model Transaction {
+  id         String          @id @default(cuid())
+  type       TransactionType
+  date       DateTime
+  amount     Decimal         @db.Decimal(14, 2)
+  amountPaid Decimal         @db.Decimal(14, 2)
+
+  categoryId String?
+  category   Category? @relation(fields: [categoryId], references: [id])
+
+  customerId String?
+  customer   Customer? @relation(fields: [customerId], references: [id])
+
+  supplierId String?
+  supplier   Supplier? @relation(fields: [supplierId], references: [id])
+
+  itemName String?
+  quantity Decimal? @db.Decimal(14, 3)
+  unit     String?
+  rawText  String
+  notes    String?
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  @@index([type, deletedAt])
+  @@index([date, deletedAt])
+  @@index([categoryId])
+  @@index([customerId])
+  @@index([supplierId])
+}
